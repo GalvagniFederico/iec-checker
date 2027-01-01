@@ -95,13 +95,28 @@
     | Syntax.ExprConstant (_, c) -> c_get_int c
     | _ -> None
 
+  (* Index values in the path are optional integer constants. Preserve the
+     reads in dynamic expressions even when the value cannot be evaluated. *)
+  let rec index_reads = function
+    | Syntax.ExprVariable (_, v) ->
+      (match Syntax.VarUse.get_loc v with
+       | Syntax.VarUse.SymVar s -> Syntax.SymVar.get_name s :: Syntax.SymVar.get_index_reads s
+       | Syntax.VarUse.DirVar _ -> [])
+    | Syntax.ExprUn (_, _, e) -> index_reads e
+    | Syntax.ExprBin (_, _, (Syntax.ASSIGN | Syntax.SENDTO), e) -> index_reads e
+    | Syntax.ExprBin (_, l, _, r) -> index_reads l @ index_reads r
+    | Syntax.ExprFuncCall (_, Syntax.StmFuncCall (_, _, args)) ->
+      List.concat_map args ~f:(fun (p : Syntax.func_param_assign) ->
+        match p.stmt with Syntax.StmExpr (_, e) -> index_reads e | _ -> [])
+    | _ -> []
+
   let sv q l =
     match q with
     | (n, t) :: f ->
-      List.fold_left
-        (List.map f ~f:(fun (m, _) -> Syntax.SymVar.Field m) @ l)
-        ~init:(Syntax.SymVar.create n t)
-        ~f:Syntax.SymVar.add_sel
+      let fields = List.map f ~f:(fun (m, _) -> Syntax.SymVar.Field m) in
+      let root = Syntax.SymVar.create n t in
+      let root = Syntax.SymVar.set_index_reads root (List.concat_map l ~f:snd) in
+      List.fold_left (fields @ List.map l ~f:fst) ~init:root ~f:Syntax.SymVar.add_sel
     | [] -> assert false
 
   let stmt_list_of_option = function
@@ -1237,15 +1252,15 @@ let symbolic_variable :=
 
 let path_head :=
   | l = array_access;
-  { Syntax.SymVar.Index (List.map l ~f:ix) }
+  { Syntax.SymVar.Index (List.map l ~f:ix), List.concat_map l ~f:index_reads }
   | T_DOT; i = T_INTEGER;
-  { Syntax.SymVar.Bit (fst i) }
-  | T_DOT; ~ = T_DIR_VAR; <Syntax.SymVar.Part>
+  { Syntax.SymVar.Bit (fst i), [] }
+  | T_DOT; v = T_DIR_VAR; { Syntax.SymVar.Part v, [] }
 
 let path_sel :=
   | ~ = path_head; <>
   | T_DOT; i = T_IDENTIFIER;
-  { Syntax.SymVar.Field (fst i) }
+  { Syntax.SymVar.Field (fst i), [] }
 
 let variable_name :=
   | id = T_IDENTIFIER;
@@ -2215,9 +2230,9 @@ let var_decls1 :=
     List.rev vars
     |> List.map ~f:(fun v -> let attr = Syntax.VarDecl.VarOut(None) in Syntax.VarDecl.set_attr v attr)
   }
-  | T_VAR_IN_OUT; option(qualifier); vars = var_decls_list; T_END_VAR;
+  | T_VAR_IN_OUT; option(qualifier); groups = list(terminated(in_out_decl, T_SEMICOLON)); T_END_VAR;
   {
-    List.rev vars
+    List.concat groups |> List.rev
     |> List.map ~f:(fun v -> Syntax.VarDecl.set_attr v Syntax.VarDecl.VarInOut)
   }
   | T_VAR_EXTERNAL; option(qualifier); vars = var_decls_list; T_END_VAR;
@@ -2263,20 +2278,27 @@ let qualifier :=
   | T_CONSTANT; {}
 
 let var_decls_list :=
-  /* nothing */
-  { [] }
-  | ~ = var_decl; T_SEMICOLON; <>
-  | ~ = var_ref_decl; T_SEMICOLON; <>
-  | ~ = var_loc_decl; T_SEMICOLON; <>
-  | ~ = var_access_decl; T_SEMICOLON; <>
-  | vdl = var_decls_list; vl = var_decl; T_SEMICOLON;
-  { List.append vdl vl  }
-  | vdl = var_decls_list; vl = var_ref_decl; T_SEMICOLON;
-  { List.append vdl vl  }
-  | vdl = var_decls_list; vl = var_loc_decl; T_SEMICOLON;
-  { List.append vdl vl  }
-  | vdl = var_decls_list; vl = var_access_decl; T_SEMICOLON;
-  { List.append vdl vl  }
+  | groups = list(terminated(regular_decl, T_SEMICOLON)); { List.concat groups }
+
+let regular_decl :=
+  | ~ = var_decl; <>
+  | ~ = var_ref_decl; <>
+  | ~ = var_loc_decl; <>
+  | ~ = var_access_decl; <>
+
+(* A variable-length parameter takes all its bounds from the actual array.
+   Keep this separate from array_spec_init so mixed dimensions, initializers
+   and declarations of open storage cannot silently become fixed arrays. *)
+let in_out_decl :=
+  | ~ = regular_decl; <>
+  | names = separated_nonempty_list(T_COMMA, variable_name); T_COLON;
+    T_ARRAY; T_LBRACK; stars = separated_nonempty_list(T_COMMA, T_MUL); T_RBRACK;
+    T_OF; ty = data_type_access;
+  {
+    let spec = Syntax.DTyDeclOpenArrayType (List.length stars, ty) in
+    List.map names ~f:(fun (n, ti) ->
+      Syntax.VarDecl.create ~ty_spec:(Some spec) (mk_var_use n ti))
+  }
 
 let var_decl :=
   | vars = separated_nonempty_list(T_COMMA, variable_name); T_COLON; decl_spec = simple_spec;
@@ -2400,8 +2422,6 @@ let array_var_decl_init :=
         | None _ -> var
       end)
   }
-
-(* array_conform_decl *)
 
 (* fb_decl_no_init *)
 

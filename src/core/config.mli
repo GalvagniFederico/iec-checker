@@ -17,6 +17,10 @@ type t = {
   exclude_paths      : string list;
   dump               : bool;
   verbose            : bool;
+  sysmac_arrays      : bool;
+  (** Opt in to Sysmac rules for variable-length arrays and SizeOfAry. *)
+  external_function_blocks : string list;
+  (** Exact, case-insensitive FB type names from libraries outside the input. *)
 
   (* Naming conventions; for PLCOpen-N detectors *)
   naming_type_prefixes : (string * string) list;

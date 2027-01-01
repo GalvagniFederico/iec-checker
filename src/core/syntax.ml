@@ -222,14 +222,17 @@ module SymVar = struct
     name : string;
     ti : TI.t;
     path : sel list;
+    index_reads : string list [@default []];
   } [@@deriving to_yojson, show]
 
-  let create name ti = { name; ti; path = [] }
+  let create name ti = { name; ti; path = []; index_reads = [] }
 
   let get_name v = v.name
   let get_ti v = v.ti
   let get_path v = v.path
   let add_sel v s = { v with path = v.path @ [s] }
+  let get_index_reads v = v.index_reads
+  let set_index_reads v index_reads = { v with index_reads }
 
   let get_array_indexes v =
     match v.path with
@@ -429,6 +432,8 @@ and derived_ty_decl_spec =
   | DTyDeclArrayType of arr_subrange list (** subranges for dimensions *) *
                         iec_data_type (** type of the elements *) *
                         arr_inval option (** initial value *)
+  | DTyDeclOpenArrayType of int (** number of dimensions, bounds supplied by the caller *) *
+                            iec_data_type (** type of the elements *)
   | DTyDeclRefType of int (** pointers level *) *
                       iec_data_type (** reference type *) *
                       ref_value option (** initial value *)
@@ -743,7 +748,7 @@ let ety_to_string = function
 let dty_decl_spec_kind_to_string = function
   | DTyDeclStructType _ -> "STRUCT"
   | DTyDeclEnumType _ -> "ENUM"
-  | DTyDeclArrayType _ -> "ARRAY"
+  | DTyDeclArrayType _ | DTyDeclOpenArrayType _ -> "ARRAY"
   | DTyDeclSubrange _ -> "SUBRANGE"
   | DTyDeclRefType _ -> "REF"
   | DTyDeclSingleElement _ -> "ALIAS"
@@ -1074,6 +1079,13 @@ let derived_ty_decl_to_yojson (dty : derived_ty_decl) : Yojson.Safe.t =
           "elements_type", iec_data_type_to_yojson ty;
         ]
     end
+  | DTyDeclOpenArrayType (rank, ty) ->
+    `Assoc [
+      "type", `String "OpenArray";
+      "name", `String type_name;
+      "rank", `Int rank;
+      "elements_type", iec_data_type_to_yojson ty;
+    ]
   | DTyDeclRefType (ref_level, ty, opt_inval) -> begin
       match opt_inval with
       | Some(inval) ->

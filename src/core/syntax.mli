@@ -140,6 +140,9 @@ module SymVar : sig
 
   val add_sel : t -> sel -> t
   val get_path : t -> sel list
+  val get_index_reads : t -> string list
+  (** Root variable names referenced inside subscript expressions. *)
+  val set_index_reads : t -> string list -> t
 
   val get_array_indexes : t -> int option list
   (** Subscripts applied directly to the root identifier. *)
@@ -286,6 +289,8 @@ and derived_ty_decl_spec =
   | DTyDeclArrayType of arr_subrange list (** subranges for dimensions *) *
                         iec_data_type (** type of the elements *) *
                         arr_inval option (** initial value *)
+  | DTyDeclOpenArrayType of int (** number of dimensions, bounds supplied by the caller *) *
+                            iec_data_type (** type of the elements *)
   | DTyDeclRefType of int (** pointers level *) *
                       iec_data_type (** reference type *) *
                       ref_value option (** initial value *)

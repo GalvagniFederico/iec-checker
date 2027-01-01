@@ -36,17 +36,14 @@ module VarUseMap = struct
     | Some vs -> Map.set m ~key:name ~data:(vs @ [var_use])
     | None -> Map.set m ~key:name ~data:([var_use])
   let of_pou pou =
-    AU.filter_exprs
-      pou
-      ~f:(fun expr -> begin
-            match expr with S.ExprVariable _ -> true | _ -> false
-          end)
+    (* Include reads nested inside calls and visit each access only once. *)
+    AU.get_pou_subexprs pou
     |> List.fold
       ~init:(empty ())
       ~f:(fun m expr -> begin
             match expr with
             | S.ExprVariable (_, v) -> add m v
-            | _ -> assert false
+            | _ -> m
           end)
 end
 
@@ -90,6 +87,19 @@ let check_array_out_of_bounds (decl_map : VarDeclMap.t) (use_map : VarUseMap.t) 
       end
     | S.VarUse.DirVar _ -> []
   in
+  (* Only the rank of an open array is known. Passing the array as a whole
+     (e.g. to LOWER_BOUND) is valid. Subsequent selectors belong to the
+     element type, just as for arrays with fixed bounds. *)
+  let check_open_indexes var_use rank =
+    match S.VarUse.get_path var_use with
+    | S.SymVar.Index indices :: _ when List.length indices <> rank ->
+      let ti = S.VarUse.get_ti var_use in
+      let text = Printf.sprintf "%s expects %d %s, got %d"
+          (S.VarUse.get_name var_use) rank (if rank = 1 then "index" else "indices")
+          (List.length indices) in
+      [Warn.mk ti.linenr ti.col "OutOfBounds" text]
+    | _ -> []
+  in
   let check_var_use use_name var_use =
     match VarDeclMap.find decl_map use_name with
     | Some var_decl -> begin
@@ -99,6 +109,7 @@ let check_array_out_of_bounds (decl_map : VarDeclMap.t) (use_map : VarUseMap.t) 
             | S.DTyDeclArrayType (subranges, _, _) -> begin
                 (check_array_indexes var_use subranges)
               end
+            | S.DTyDeclOpenArrayType (rank, _) -> check_open_indexes var_use rank
             | S.DTyDeclSingleElement _ -> []
             | S.DTyDeclSubrange _ -> []
             | S.DTyDeclEnumType _ -> []

@@ -1,3 +1,11 @@
+## 0.5.0+sysmac.1
+
+- Parse open array parameters directly and retain rank and element type in the AST.
+- Check index arity without guessing bounds and track variables read in subscripts.
+- Add optional Sysmac checks for array parameters, assignments and SizeOfAry.
+- Allow external FB types in the configuration for CP3 and UncalledInstance.
+- Provide a Sysmac profile that disables PLCOPEN-L17 while retaining the other rules.
+
 ## 0.5.0 (2026-11-28)
 
 ### New detectors

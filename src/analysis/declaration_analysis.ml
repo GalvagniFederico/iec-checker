@@ -102,6 +102,7 @@ let check_ty_decl ti ty_name = function
   | S.DTyDeclSubrange (ty_spec, init_val) -> check_subrange_init_val ti ty_spec init_val
   | S.DTyDeclEnumType _ -> []
   | S.DTyDeclArrayType (subranges, _, inval_opt) -> check_array_init_val ti ty_name subranges inval_opt
+  | S.DTyDeclOpenArrayType _ -> [] (* no storage or initializer on a formal parameter *)
   | S.DTyDeclRefType _ -> []
   | S.DTyDeclStructType _ -> []
 

@@ -18,6 +18,8 @@ type t = {
   exclude_paths      : string list;
   dump               : bool;
   verbose            : bool;
+  sysmac_arrays      : bool;
+  external_function_blocks : string list;
   naming_type_prefixes : (string * string) list;
   naming_case_variable : string option;
   naming_case_constant : string option;
@@ -41,6 +43,8 @@ let default = {
   exclude_paths      = [];
   dump               = false;
   verbose            = false;
+  sysmac_arrays      = false;
+  external_function_blocks = [];
   naming_type_prefixes = [];
   naming_case_variable = None;
   naming_case_constant = None;
@@ -106,6 +110,27 @@ let string_opt_field json key =
   | Some (`String s) -> Some s
   | _ -> None
 
+(* Match the lexer's identifiers, including dotted library qualifications.
+   Never interpret a pattern as a set of block types. *)
+let external_fb_names analysis =
+  let identifier s =
+    let n = String.length s in
+    n > 0 &&
+    (Char.is_alpha s.[0] ||
+     (n > 1 && Char.equal s.[0] '_' && Char.is_alphanum s.[1])) &&
+    String.for_all s ~f:(fun c -> Char.is_alphanum c || Char.equal c '_')
+  in
+  let invalid () =
+    failwith "analysis.external_function_blocks expects a list of exact type names"
+  in
+  match member "external_function_blocks" analysis with
+  | None -> []
+  | Some (`List xs) ->
+    List.map xs ~f:(function
+        | `String name when List.for_all (String.split name ~on:'.') ~f:identifier -> name
+        | _ -> invalid ())
+  | _ -> invalid ()
+
 (* ---------- Deserialization ---------------------------------------------- *)
 
 let of_yojson (json : Yojson.Safe.t) : (t, string) result =
@@ -130,6 +155,11 @@ let of_yojson (json : Yojson.Safe.t) : (t, string) result =
       exclude_paths      = string_list_field input "exclude_paths" ~default:default.exclude_paths;
       dump               = bool_field analysis "dump"    ~default:default.dump;
       verbose            = bool_field analysis "verbose" ~default:default.verbose;
+      sysmac_arrays      = (match member "sysmac_arrays" analysis with
+        | None -> default.sysmac_arrays
+        | Some (`Bool b) -> b
+        | _ -> failwith "analysis.sysmac_arrays expects a boolean");
+      external_function_blocks = external_fb_names analysis;
       naming_type_prefixes = string_map_field naming "type_prefixes" ~default:default.naming_type_prefixes;
       naming_case_variable = string_opt_field naming_case "variable";
       naming_case_constant = string_opt_field naming_case "constant";
@@ -171,6 +201,8 @@ let to_yojson (c : t) : Yojson.Safe.t =
     "analysis", `Assoc [
       "dump",    `Bool c.dump;
       "verbose", `Bool c.verbose;
+      "sysmac_arrays", `Bool c.sysmac_arrays;
+      "external_function_blocks", `List (List.map c.external_function_blocks ~f:(fun s -> `String s));
     ];
     "naming_conventions", `Assoc [
       "type_prefixes", string_map_to_json c.naming_type_prefixes;

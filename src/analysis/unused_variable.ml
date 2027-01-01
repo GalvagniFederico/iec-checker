@@ -13,11 +13,15 @@ let check_pou elem =
 
   let get_use_var_names () =
     let exprs = AU.get_pou_subexprs elem in
+    let names sv = S.SymVar.get_name sv :: S.SymVar.get_index_reads sv in
     let vars =
-      List.filter_map exprs ~f:(function
-          | S.ExprVariable (_, v) -> Some (S.VarUse.get_name v)
-          | S.ExprConstant (_, S.CPointer (_, S.RefSymVar sv)) -> Some (S.SymVar.get_name sv)
-          | _ -> None)
+      List.concat_map exprs ~f:(function
+          | S.ExprVariable (_, v) ->
+            (match S.VarUse.get_loc v with
+             | S.VarUse.SymVar sv -> names sv
+             | S.VarUse.DirVar _ -> [S.VarUse.get_name v])
+          | S.ExprConstant (_, S.CPointer (_, S.RefSymVar sv)) -> names sv
+          | _ -> [])
     and invoked =
       List.filter_map exprs ~f:(function S.ExprFuncCall (_, s) -> Some s | _ -> None)
       |> List.append (AU.get_pou_stmts elem)
@@ -26,10 +30,10 @@ let check_pou elem =
           | _ -> None)
     and ref_inits =
       AU.get_var_decls elem
-      |> List.filter_map ~f:(fun d ->
+      |> List.concat_map ~f:(fun d ->
           match S.VarDecl.get_ty_spec d with
-          | Some (S.DTyDeclRefType (_, _, Some (S.RefSymVar sv))) -> Some (S.SymVar.get_name sv)
-          | _ -> None)
+          | Some (S.DTyDeclRefType (_, _, Some (S.RefSymVar sv))) -> names sv
+          | _ -> [])
     in
     vars @ invoked @ ref_inits
   in

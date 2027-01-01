@@ -111,7 +111,7 @@ let std_fbs = [
 ]
 
 let fb_types elems =
-  std_fbs @ List.filter_map elems ~f:(function
+  std_fbs @ (Config.get ()).external_function_blocks @ List.filter_map elems ~f:(function
       | S.IECFunctionBlock (_, fb) -> Some (S.FunctionBlock.get_name fb.id)
       | _ -> None)
 

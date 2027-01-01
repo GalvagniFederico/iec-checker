@@ -1,0 +1,19 @@
+{
+  "detectors": {
+    "disabled": ["PLCOPEN-L17"]
+  },
+  "analysis": {
+    "sysmac_arrays": true,
+    "external_function_blocks": [
+      "EC_CoESDORead",
+      "MC_HomeWithParameter",
+      "MC_MoveAbsolute",
+      "MC_MoveVelocity",
+      "MC_Power",
+      "MC_Reset",
+      "MC_ResetFollowingError",
+      "MC_SetTorqueLimit",
+      "MC_Stop"
+    ]
+  }
+}

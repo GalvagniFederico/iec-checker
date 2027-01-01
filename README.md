@@ -1,5 +1,11 @@
 # IEC Checker
 
+## Sysmac fork
+
+This fork adds native variable-length array parameters and an optional [Sysmac profile](iec_checker.sysmac.json).
+For build instructions, example ST and the checks covered by this fork, see [Sysmac support](SYSMAC.md).
+The upstream documentation and hosted playground below describe the upstream project.
+
 **⚡ [Try it online](https://iec-checker.github.io/playground)** | **📚 [Documentation](https://iec-checker.github.io/docs/intro)** | **🛡️ [Detectors reference](https://iec-checker.github.io/docs/detectors)** | **🔧 [Sponsor Custom Features](https://iec-checker.github.io/docs/sponsor-development)**
 
 IEC Checker is an open source static analyzer for [IEC 61131-3](https://en.wikipedia.org/wiki/IEC_61131-3) programs. It catches bugs and enforces [PLCOpen coding guidelines](https://plcopen.org/software-construction-guidelines) before code reaches the PLC.
