@@ -4,7 +4,7 @@
 (generate_opam_files true)
 
 (name iec_checker)
-(version 0.5.0+sysmac.1)
+(version 0.5.0+sysmac.2)
 (authors "Georgiy Komarov")
 (license  LGPL-3.0-or-later)
 (source (github iec-checker/iec-checker))

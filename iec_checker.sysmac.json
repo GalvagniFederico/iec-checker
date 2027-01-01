@@ -3,6 +3,7 @@
     "disabled": ["PLCOPEN-L17"]
   },
   "analysis": {
+    "local_dataflow": true,
     "sysmac_arrays": true,
     "external_function_blocks": [
       "EC_CoESDORead",

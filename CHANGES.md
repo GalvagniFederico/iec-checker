@@ -1,3 +1,10 @@
+## 0.5.0+sysmac.2
+
+- Add opt-in DeadStore and ReadBeforeWrite detectors with structured ST control flow.
+- Report overwrite lines and branch evidence in the diagnostic context.
+- Preserve VAR and VAR_OUTPUT qualifiers for local storage analysis.
+- Enable both detectors in the Sysmac profile and add CLI regression tests.
+
 ## 0.5.0+sysmac.1
 
 - Parse open array parameters directly and retain rank and element type in the AST.

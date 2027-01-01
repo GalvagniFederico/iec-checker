@@ -44,6 +44,31 @@ Save the snippet as `sample.st`. Run `bin/iec_checker --config iec_checker.sysma
 
 These checks do not infer runtime extents, prove argument compatibility across projects, or implement an entire vendor compiler. The byte conversion, time conversion and typed enumeration regressions check parsing only.
 
+## Local data flow
+
+Switch on `analysis.local_dataflow` in the configuration, use the Sysmac profile or select an individual rule in `detectors.enabled`. With an empty configuration the two rules are off. `detectors.disabled` can turn either one off in the profile.
+
+```iecst
+FUNCTION_BLOCK SelectValue
+VAR_INPUT update : BOOL; END_VAR
+VAR_TEMP value : INT; END_VAR
+VAR_OUTPUT result : INT; END_VAR
+IF update THEN
+    value := 5;
+    value := 6;
+END_IF;
+result := value;
+END_FUNCTION_BLOCK
+```
+
+- `DeadStore` reports the assignment of 5. Every continuation overwrites it before a read. Reads in expressions and array indexes count. An exit, a possible cycle without an overwrite or a partial write prevents a proof. A last store can be observed through the outputs or in the next scan. The rule never recommends dropping a right-hand side with side effects.
+- `ReadBeforeWrite` reports the read at `result := value`. When `update` is false the temporary has no preceding assignment. The check looks for the first such read on each structural path for function locals and `VAR_TEMP`. A declaration initializer counts as a write. For ordinary program and FB locals it also requires a competing path with a write. These reports highlight a possible dependency on prior state, which may be intentional. Outputs are checked for overwrites only.
+- JSON diagnostics carry a JSON string in `context` with `variable` and `storage`. A dead store includes the possible first `overwrite_lines`. When a competing write exists, a read can include a sample `write_line` and the first diverging `branch_line`, `branch_kind` and `branch_edge` on the path lacking that write. CASE arms are numbered from one, in source order. Lines are one-based.
+
+The graph orders reads before writes and models IF/ELSIF, CASE with a fall-through when ELSE is absent, loops, EXIT, CONTINUE and RETURN. Literal Boolean guards and integer FOR bounds narrow the paths. Calls evaluate actual inputs and indexes before explicit `=>` results. An explicit EN can suppress output updates. Formal names are separate from locals.
+
+Scope is one ST body at a time. Both rules target whole elementary scalars and skip explicitly retained, constant, located, external, input and in-out storage, aggregate targets and recognized REF escapes. Selector writes are barriers. Subscript reads point at the enclosing variable. A name in a positional argument is treated as an input when the signature is unavailable. The analysis does not resolve indirect effects, implicit output conventions, aliases across POUs, tasks, vendor initialization defaults or correlations between separate conditions. A structural path may be infeasible at runtime. Review each finding in context.
+
 ## Rules
 
 The [Sysmac profile](iec_checker.sysmac.json) disables only `PLCOPEN-L17`. An `IF` or `ELSIF` without a final `ELSE` can express an intentional conditional update. An incomplete `IF` still causes a syntax error. Other detectors stay enabled.

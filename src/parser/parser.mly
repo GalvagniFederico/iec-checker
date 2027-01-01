@@ -2215,20 +2215,20 @@ let var_decls :=
   { list_flatten vds }
 
 let var_decls1 :=
-  | T_VAR; option(qualifier); vars = var_decls_list; T_END_VAR;
+  | T_VAR; q = option(qualifier); vars = var_decls_list; T_END_VAR;
   {
     List.rev vars
-    |> List.map ~f:(fun v -> let attr = Syntax.VarDecl.Var(None) in Syntax.VarDecl.set_attr v attr)
+    |> List.map ~f:(fun v -> let attr = Syntax.VarDecl.Var q in Syntax.VarDecl.set_attr v attr)
   }
   | T_VAR_INPUT; option(qualifier); vars = var_decls_list; T_END_VAR;
   {
     List.rev vars
     |> List.map ~f:(fun v -> let attr = Syntax.VarDecl.VarIn(None) in Syntax.VarDecl.set_attr v attr)
   }
-  | T_VAR_OUTPUT; option(qualifier); vars = var_decls_list; T_END_VAR;
+  | T_VAR_OUTPUT; q = option(qualifier); vars = var_decls_list; T_END_VAR;
   {
     List.rev vars
-    |> List.map ~f:(fun v -> let attr = Syntax.VarDecl.VarOut(None) in Syntax.VarDecl.set_attr v attr)
+    |> List.map ~f:(fun v -> let attr = Syntax.VarDecl.VarOut q in Syntax.VarDecl.set_attr v attr)
   }
   | T_VAR_IN_OUT; option(qualifier); groups = list(terminated(in_out_decl, T_SEMICOLON)); T_END_VAR;
   {
@@ -2271,11 +2271,10 @@ let var_global_decl :=
     |> List.map ~f:(fun v -> let attr = Syntax.VarDecl.VarGlobal(None) in Syntax.VarDecl.set_attr v attr)
   }
 
-(** We don't care. *)
 let qualifier :=
-  | T_RETAIN; {}
-  | T_NON_RETAIN; {}
-  | T_CONSTANT; {}
+  | T_RETAIN; { Syntax.VarDecl.QRetain }
+  | T_NON_RETAIN; { Syntax.VarDecl.QNonRetain }
+  | T_CONSTANT; { Syntax.VarDecl.QConstant }
 
 let var_decls_list :=
   | groups = list(terminated(regular_decl, T_SEMICOLON)); { List.concat groups }

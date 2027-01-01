@@ -18,6 +18,7 @@ type t = {
   exclude_paths      : string list;
   dump               : bool;
   verbose            : bool;
+  local_dataflow     : bool;
   sysmac_arrays      : bool;
   external_function_blocks : string list;
   naming_type_prefixes : (string * string) list;
@@ -43,6 +44,7 @@ let default = {
   exclude_paths      = [];
   dump               = false;
   verbose            = false;
+  local_dataflow     = false;
   sysmac_arrays      = false;
   external_function_blocks = [];
   naming_type_prefixes = [];
@@ -155,6 +157,10 @@ let of_yojson (json : Yojson.Safe.t) : (t, string) result =
       exclude_paths      = string_list_field input "exclude_paths" ~default:default.exclude_paths;
       dump               = bool_field analysis "dump"    ~default:default.dump;
       verbose            = bool_field analysis "verbose" ~default:default.verbose;
+      local_dataflow     = (match member "local_dataflow" analysis with
+        | None -> default.local_dataflow
+        | Some (`Bool b) -> b
+        | _ -> failwith "analysis.local_dataflow expects a boolean");
       sysmac_arrays      = (match member "sysmac_arrays" analysis with
         | None -> default.sysmac_arrays
         | Some (`Bool b) -> b
@@ -201,6 +207,7 @@ let to_yojson (c : t) : Yojson.Safe.t =
     "analysis", `Assoc [
       "dump",    `Bool c.dump;
       "verbose", `Bool c.verbose;
+      "local_dataflow", `Bool c.local_dataflow;
       "sysmac_arrays", `Bool c.sysmac_arrays;
       "external_function_blocks", `List (List.map c.external_function_blocks ~f:(fun s -> `String s));
     ];

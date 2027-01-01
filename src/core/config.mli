@@ -17,6 +17,8 @@ type t = {
   exclude_paths      : string list;
   dump               : bool;
   verbose            : bool;
+  local_dataflow     : bool;
+  (** Enable local scalar DeadStore and ReadBeforeWrite checks. *)
   sysmac_arrays      : bool;
   (** Opt in to Sysmac rules for variable-length arrays and SizeOfAry. *)
   external_function_blocks : string list;

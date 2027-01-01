@@ -45,6 +45,8 @@ let registered_detectors : Detector.t list = [
   Plcopen_n9.detector;
   Plcopen_n10.detector;
   Sysmac_open_array.detector;
+  Local_flow.dead_store;
+  Local_flow.read_before_write;
   Uncalled_instance.detector;
 ]
 
