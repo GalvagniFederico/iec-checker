@@ -67,7 +67,9 @@ END_FUNCTION_BLOCK
 
 The graph orders reads before writes and models IF/ELSIF, CASE with a fall-through when ELSE is absent, loops, EXIT, CONTINUE and RETURN. Literal Boolean guards and integer FOR bounds narrow the paths. Calls evaluate actual inputs and indexes before explicit `=>` results. An explicit EN can suppress output updates. Formal names are separate from locals.
 
-Scope is one ST body at a time. Both rules target whole elementary scalars and skip explicitly retained, constant, located, external, input and in-out storage, aggregate targets and recognized REF escapes. Selector writes are barriers. Subscript reads point at the enclosing variable. A name in a positional argument is treated as an input when the signature is unavailable. The analysis does not resolve indirect effects, implicit output conventions, aliases across POUs, tasks, vendor initialization defaults or correlations between separate conditions. A structural path may be infeasible at runtime. Review each finding in context.
+Before issuing a read warning the checker revisits paths without a write. It tracks literal Boolean assignments and direct tests of local flags, including NOT. A flag can eliminate a contradictory path only while all incoming paths agree on its value. Flags passed directly into calls or exposed through recognized references are excluded from this refinement.
+
+Scope is one ST body at a time. Both rules target whole elementary scalars and skip explicitly retained, constant, located, external, input and in-out storage, aggregate targets and recognized REF escapes. Selector writes are barriers. Subscript reads point at the enclosing variable. A name in a positional argument is treated as an input when the signature is unavailable. The analysis does not resolve indirect effects, implicit output conventions, aliases across POUs, tasks, vendor initialization defaults or general correlations between expressions. A structural path may be infeasible at runtime. Review each finding in context.
 
 ## Rules
 

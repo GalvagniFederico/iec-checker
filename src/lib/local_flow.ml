@@ -6,10 +6,13 @@ module S = Syntax
 module V = S.VarDecl
 module TI = Tok_info
 module Names = Set.Make (String)
+module Flags = Map.Make (String)
 
 type storage = Automatic | Cyclic | Output
 type target = { key : string; label : string; storage : storage; initial : bool }
 type action =
+  | Assume of string * bool
+  | Literal of string * bool
   | Partial of string
   | Read of string * TI.t
   | Write of string * TI.t * bool  (* explicit assignment candidate *)
@@ -17,7 +20,7 @@ type action =
   | Join
   | End
 type node = { id : int; action : action; mutable succ : node list }
-type graph = { start : node; size : int; escaped : Names.t }
+type graph = { start : node; size : int; escaped : Names.t; flags : Names.t }
 
 let target is_function d =
   let local = if is_function then Automatic else Cyclic in
@@ -40,7 +43,16 @@ let rec integer = function
   | _ -> None
 
 let build decls stmts =
-  let count = ref 0 and escaped = ref Names.empty in
+  let count = ref 0 and escaped = ref Names.empty and passed = ref Names.empty in
+  let flags = List.fold_left (fun set d ->
+    match target false d, V.get_ty_spec d with
+    | Some { key; storage = (Automatic | Cyclic); _ },
+      Some (S.DTyDeclSingleElement (S.DTySpecElementary S.BOOL, _)) -> Names.add key set
+    | _ -> set) Names.empty decls in
+  let flag v = S.VarUse.get_path v = [] && Names.mem (S.VarUse.get_name v) flags in
+  let expose = function
+    | S.ExprVariable (_, v) when flag v -> passed := Names.add (S.VarUse.get_name v) !passed
+    | _ -> () in
   let make action succ =
     let id = !count in incr count; { id; action; succ }
   in
@@ -94,8 +106,8 @@ let build decls stmts =
       List.fold_right (fun (p : S.func_param_assign) n ->
         match p.stmt with
         | S.StmExpr (_, S.ExprBin (_, _, S.SENDTO, dest)) -> address dest n
-        | S.StmExpr (_, S.ExprBin (_, _, S.ASSIGN, actual)) -> expr actual n
-        | S.StmExpr (_, actual) -> expr actual n
+        | S.StmExpr (_, S.ExprBin (_, _, S.ASSIGN, actual)) -> expose actual; expr actual n
+        | S.StmExpr (_, actual) -> expose actual; expr actual n
         | _ -> n) args after
     | _ -> next
   in
@@ -103,12 +115,24 @@ let build decls stmts =
   and test brk cont kind ti cond yes no =
     match cond with
     | S.StmExpr (_, S.ExprConstant (_, S.CBool (_, b))) -> if b then yes else no
-    | _ -> stmt brk cont cond (make (Split (ti, kind)) [yes; no])
+    | _ ->
+      let refine value next =
+        let assume v b = make (Assume (S.VarUse.get_name v, b)) [next] in
+        match cond with
+        | S.StmExpr (_, S.ExprVariable (_, v)) when flag v -> assume v value
+        | S.StmExpr (_, S.ExprUn (_, S.NOT, S.ExprVariable (_, v))) when flag v ->
+          assume v (not value)
+        | _ -> next in
+      stmt brk cont cond (make (Split (ti, kind)) [refine true yes; refine false no])
   and stmt brk cont s next =
     let seq = block brk cont in
     match s with
     | S.StmExpr (_, S.ExprBin (_, lhs, S.ASSIGN, rhs)) ->
-      expr rhs (address lhs (store true lhs next))
+      let after = match lhs, rhs with
+        | S.ExprVariable (_, v), S.ExprConstant (_, S.CBool (_, b)) when flag v ->
+          make (Literal (S.VarUse.get_name v, b)) [next]
+        | _ -> next in
+      expr rhs (address lhs (store true lhs after))
     | S.StmExpr (_, e) -> expr e next
     | S.StmFuncCall _ -> call s next
     | S.StmIf (ti, cond, body, elsifs, otherwise) ->
@@ -151,7 +175,8 @@ let build decls stmts =
     | S.StmEmpty _ | S.StmElsif _ -> next
   in
   let start = block stop stop stmts stop in
-  { start; size = !count; escaped = !escaped }
+  { start; size = !count; escaped = !escaped;
+    flags = Names.diff flags (Names.union !passed !escaped) }
 
 let storage_name = function
   | Automatic -> "automatic" | Cyclic -> "cyclic" | Output -> "output"
@@ -207,11 +232,41 @@ let overwrites g nodes var =
         (successors n.succ)
     | _ -> None) nodes
 
+(* Recheck candidate reads on paths that have yet to write the target.
+   Keep a Boolean fact only when all incoming paths agree. A direct test
+   of a known local flag can then rule out a contradictory branch. Never
+   apply this refinement to escaped flags or actual call arguments. *)
+let without_write g key =
+  let before = Array.make g.size None and todo = Queue.create () in
+  let join n env =
+    let enqueue facts = before.(n.id) <- Some facts; Queue.add n todo in
+    match before.(n.id) with
+    | None -> enqueue env
+    | Some old ->
+      let common = Flags.filter (fun k b -> Flags.find_opt k env = Some b) old in
+      if Flags.cardinal common < Flags.cardinal old then enqueue common
+  in
+  join g.start Flags.empty;
+  while not (Queue.is_empty todo) do
+    let n = Queue.take todo in
+    let env = Option.get before.(n.id) in
+    let pass facts = List.iter (fun m -> join m facts) n.succ in
+    match n.action with
+    | Write (k, _, _) when k = key -> ()
+    | Write (k, _, _) | Partial k -> pass (Flags.remove k env)
+    | Literal (k, b) when Names.mem k g.flags -> pass (Flags.add k b env)
+    | Assume (k, b) when Names.mem k g.flags ->
+      if Flags.find_opt k env <> Some (not b) then pass (Flags.add k b env)
+    | _ -> pass env
+  done;
+  fun n -> Option.is_some before.(n.id)
+
 (* Three reachability facts form a finite lattice. A node is processed at most
    three times for this variable. Report only the first unassigned read on a path.
    For cyclic locals require a competing path with an explicit write. *)
 let reads g nodes var =
   if var.initial || var.storage = Output then [] else
+  let possible = lazy (without_write g var.key) in
   let missing = 1 and defined = 2 and observed = 4 in
   let facts = Array.make g.size 0 and guard = Array.make g.size [] in
   let assigned = Array.make g.size ([], None) in
@@ -257,7 +312,8 @@ let reads g nodes var =
   in
   List.filter_map (fun n -> match n.action with
     | Read (k, ti) when k = var.key && facts.(n.id) land missing <> 0 &&
-        (var.storage = Automatic || facts.(n.id) land defined <> 0) ->
+        (var.storage = Automatic || facts.(n.id) land defined <> 0) &&
+        (Names.is_empty g.flags || Lazy.force possible n) ->
       let extra = witness n.id in
       let msg = if var.storage = Cyclic then
           "may use a previous scan's value on a path without a local write"

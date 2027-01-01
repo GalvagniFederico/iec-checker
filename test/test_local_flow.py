@@ -151,3 +151,23 @@ def test_temp_index_and_function_early_return(tmp_path):
     assert row[2]["variable"] == "i"
     assert not analyze(tmp_path, "IF gate THEN RETURN; END_IF; x := 1; Demo := x;",
                        kind="FUNCTION")
+
+
+def test_guarded_consumption(tmp_path):
+    decl = DEFAULT + " VAR valid : BOOL; END_VAR"
+    setup = "valid := FALSE; IF gate THEN x := 7; valid := TRUE; END_IF; "
+    use = "IF valid THEN y := x; END_IF;"
+    assert not analyze(tmp_path, setup + use, decl)
+    assert not analyze(tmp_path, "IF gate THEN x := 1; END_IF; IF gate THEN y := x; END_IF;")
+    assert not analyze(tmp_path, "IF NOT gate THEN RETURN; END_IF; x := 2; y := x;")
+    for middle in ["valid := TRUE;", "valid := i > 0;", "SetFlag(valid);",
+                   "IF i = 3 THEN valid := TRUE; END_IF;"]:
+        rows = analyze(tmp_path, setup + middle + use, decl)
+        assert any(r[0] == "ReadBeforeWrite" and r[2]["variable"] == "x" for r in rows)
+
+
+def test_flag_join_preserves_possible_missing_write(tmp_path):
+    body = ("IF gate THEN x := 1; ELSE gate := TRUE; END_IF; "
+            "IF gate THEN y := x; END_IF;")
+    row, = analyze(tmp_path, body)
+    assert row[0] == "ReadBeforeWrite"
